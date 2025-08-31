@@ -6,6 +6,7 @@ import { useRouter } from "next/router";
 import { saveResumeData, loadResumeData } from "../utils/storage";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import { BsStars } from "react-icons/bs";
 
 const redHatDisplay = Red_Hat_Display({
   variable: "--font-red-hat-display",
@@ -23,6 +24,7 @@ export default function ResumePage() {
   const [showLanguages, setShowLanguages] = useState(false);
 
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   // State for form inputs
   const [fullName, setFullName] = useState("");
@@ -108,6 +110,49 @@ export default function ResumePage() {
     return re.test(email);
   };
 
+  const handleSummaryGeneration = async () => {
+    setIsGenerating(true);
+    const data = {
+      fullName,
+      email,
+      phone,
+      location,
+      experience: showExperience ? experience : [],
+      education: showEducation ? education : [],
+      skills: showSkills ? skills : "",
+      languages: showLanguages ? languages : [],
+      hobbies: showHobbies ? hobbies : ""
+    };
+    
+    if (!fullName || !email || !phone || location.city === "" || location.state === "" || location.country === "") {
+      alert("Please fill in all required fields.");
+      setIsGenerating(false);
+      return;
+    }
+    try {
+      const res = await fetch("http://localhost:5678/webhook/7c04288c-aee5-4df5-9f8f-6b0913c7cd46", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (Array.isArray(result) && result[0]?.content?.parts?.[0]?.text) {
+          setSummary(result[0].content.parts[0].text);
+        } else if (result?.text) {
+          setSummary(result.text);
+        } else {
+          alert("Unexpected response format from Gemini model.");
+        }
+      } else {
+        alert("Failed to generate summary. Please try again.");
+      }
+    } catch (err) {
+      alert("Error connecting to Gemini model.");
+    }
+    setIsGenerating(false);
+  };
+
   const handleSubmit = () => {
     const newErrors = {};
     if (!fullName) newErrors.fullName = "Full Name is required";
@@ -167,17 +212,17 @@ export default function ResumePage() {
       <div className={`${redHatDisplay.className} min-h-screen bg-gray-900 text-white`}>
         <Header />
 
-        <main className="container mx-auto py-8">
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 mb-8">
-            <h2 className="text-2xl font-bold mb-4">Personal Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <main className="container mx-auto py-4 px-4 sm:py-8 sm:px-6 lg:px-8">
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 mb-6 sm:mb-8">
+            <h2 className="text-xl sm:text-2xl font-bold mb-4">Personal Information</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-400 mb-1">
                   Full Name
                 </label>
                 <input
                   type="text"
-                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="John Doe"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -192,7 +237,7 @@ export default function ResumePage() {
                 </label>
                 <input
                   type="email"
-                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="john@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -205,7 +250,7 @@ export default function ResumePage() {
                 </label>
                 <input
                   type="tel"
-                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="+91 XXXXX XXXXX"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -218,7 +263,7 @@ export default function ResumePage() {
                 </label>
                 <input
                   type="text"
-                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="City"
                   value={location.city}
                   onChange={(e) => setLocation({ ...location, city: e.target.value })}
@@ -231,7 +276,7 @@ export default function ResumePage() {
                 </label>
                 <input
                   type="text"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="State"
                   value={location.state}
                   onChange={(e) => setLocation({ ...location, state: e.target.value })}
@@ -244,7 +289,7 @@ export default function ResumePage() {
                 </label>
                 <input
                   type="text"
-                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800"
+                  className="w-full px-3 py-2 border border-gray-400 rounded-md bg-gray-800 text-sm sm:text-base"
                   placeholder="Country"
                   value={location.country}
                   onChange={(e) => setLocation({ ...location, country: e.target.value })}
@@ -254,22 +299,52 @@ export default function ResumePage() {
             </div>
           </div>
 
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6">
-            <h2 className="text-2xl font-bold mb-4">Professional Summary</h2>
-            <textarea
-              className="w-full px-3 py-2 border border-gray-400 rounded-md h-32 bg-gray-800"
-              placeholder="Write a brief summary of your professional background and skills..."
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-            >
-            </textarea>
-            {errors.summary && (<p className="text-red-500 text-sm mt-1">{errors.summary}</p>)}
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6">
+            <h2 className="text-xl sm:text-2xl font-bold mb-4">
+              Professional Summary 
+              <span className="block sm:inline sm:ml-2 mt-2 sm:mt-0">
+                <span className="bg-gradient-to-tr from-purple-600 to-blue-700 rounded-2xl px-2 py-1 text-sm text-white">
+                  v1.1.0
+                </span> 
+                <span className="text-gray-400 text-sm sm:text-lg block sm:inline mt-1 sm:mt-0 sm:ml-2">
+                  Generate your summary using AI
+                </span>
+              </span>
+            </h2>
+            <div className="flex flex-col gap-2">
+              <textarea
+                className="w-full px-3 py-2 border border-gray-400 rounded-md h-32 bg-gray-800 text-sm sm:text-base"
+                placeholder="Write a brief summary of your professional background and skills..."
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+              ></textarea>
+              <button
+                type="button"
+                className={`self-end px-3 sm:px-4 py-2 text-sm sm:text-base bg-gradient-to-tr from-purple-600 to-blue-700 rounded transition flex items-center justify-center ${isGenerating ? 'opacity-60 cursor-not-allowed' : 'hover:bg-green-700'}`}
+                onClick={handleSummaryGeneration}
+                disabled={isGenerating}
+              >
+                {isGenerating ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin h-4 w-4 sm:h-5 sm:w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                    <span className="hidden sm:inline">Generating...</span>
+                    <span className="sm:hidden">...</span>
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2"><BsStars /> Generate</span>
+                )}
+              </button>
+              {errors.summary && (<p className="text-red-500 text-sm mt-1">{errors.summary}</p>)}
+            </div>
           </div>
 
           {/* Experience Section */}
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 my-8">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold">Experience</h2>
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 my-6 sm:my-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">Experience</h2>
               <ToggleSwitch
                 isChecked={showExperience}
                 onChange={() => setShowExperience(!showExperience)}
@@ -280,67 +355,71 @@ export default function ResumePage() {
             {showExperience && (
               <div>
                 {experience.map((exp, index) => (
-                  <div key={index} className="mb-4">
-                    <label className="block text-sm font-medium text-gray-400 mb-1">Experience #{index + 1}</label>
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                      placeholder="Job Title"
-                      value={exp.jobTitle}
-                      onChange={(e) => {
-                        const newExperience = [...experience];
-                        newExperience[index].jobTitle = e.target.value;
-                        setExperience(newExperience);
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                      placeholder="Company Name"
-                      value={exp.companyName}
-                      onChange={(e) => {
-                        const newExperience = [...experience];
-                        newExperience[index].companyName = e.target.value;
-                        setExperience(newExperience);
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                      placeholder="Location"
-                      value={exp.location}
-                      onChange={(e) => {
-                        const newExperience = [...experience];
-                        newExperience[index].location = e.target.value;
-                        setExperience(newExperience);
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                      placeholder="Duration"
-                      value={exp.duration}
-                      onChange={(e) => {
-                        const newExperience = [...experience];
-                        newExperience[index].duration = e.target.value;
-                        setExperience(newExperience);
-                      }}
-                    />
-                    <textarea
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white"
-                      placeholder="Describe your responsibilities and achievements..."
-                      value={exp.responsibilities}
-                      onChange={(e) => {
-                        const newExperience = [...experience];
-                        newExperience[index].responsibilities = e.target.value;
-                        setExperience(newExperience);
-                      }}
-                    ></textarea>
+                  <div key={index} className="mb-4 sm:mb-6">
+                    <label className="block text-sm font-medium text-gray-400 mb-2">Experience #{index + 1}</label>
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Job Title"
+                        value={exp.jobTitle}
+                        onChange={(e) => {
+                          const newExperience = [...experience];
+                          newExperience[index].jobTitle = e.target.value;
+                          setExperience(newExperience);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Company Name"
+                        value={exp.companyName}
+                        onChange={(e) => {
+                          const newExperience = [...experience];
+                          newExperience[index].companyName = e.target.value;
+                          setExperience(newExperience);
+                        }}
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                          placeholder="Location"
+                          value={exp.location}
+                          onChange={(e) => {
+                            const newExperience = [...experience];
+                            newExperience[index].location = e.target.value;
+                            setExperience(newExperience);
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                          placeholder="Duration"
+                          value={exp.duration}
+                          onChange={(e) => {
+                            const newExperience = [...experience];
+                            newExperience[index].duration = e.target.value;
+                            setExperience(newExperience);
+                          }}
+                        />
+                      </div>
+                      <textarea
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base h-24 sm:h-32"
+                        placeholder="Describe your responsibilities and achievements..."
+                        value={exp.responsibilities}
+                        onChange={(e) => {
+                          const newExperience = [...experience];
+                          newExperience[index].responsibilities = e.target.value;
+                          setExperience(newExperience);
+                        }}
+                      ></textarea>
+                    </div>
                   </div>
                 ))}
                 <button
                   type="button"
-                  className="mt-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+                  className="mt-2 px-3 sm:px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded hover:bg-blue-700 transition"
                   onClick={() => setExperience([...experience, { jobTitle: '', companyName: '', location: '', duration: '', responsibilities: '' }])}
                 >
                   + Add Experience
@@ -350,9 +429,9 @@ export default function ResumePage() {
           </div>
 
           {/* Education Section */}
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 my-8">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold">Education</h2>
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 my-6 sm:my-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">Education</h2>
               <ToggleSwitch
                 isChecked={showEducation}
                 onChange={() => setShowEducation(!showEducation)}
@@ -361,59 +440,60 @@ export default function ResumePage() {
 
             {showEducation && (
               <div>
-                {/* Education form fields */}
                 {education.map((edu, index) => (
-                    <div key={index} className="mb-4">
-                  <input
-                    type="text"
-                    className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                    placeholder="Degree"
-                    value={edu.degree}
-                    onChange={(e) => {
-                      const newEducation = [...education];
-                      newEducation[index].degree = e.target.value;
-                      setEducation(newEducation);
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                    placeholder="Institution"
-                    value={edu.institution}
-                    onChange={(e) => {
-                      const newEducation = [...education];
-                      newEducation[index].institution = e.target.value;
-                      setEducation(newEducation);
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                    placeholder="Graduation Year"
-                    value={edu.graduationYear}
-                    onChange={(e) => {
-                      const newEducation = [...education];
-                      newEducation[index].graduationYear = e.target.value;
-                      setEducation(newEducation);
-                    }}
-                  />
-                </div>
-              ))}
-              <button
-                type="button"
-                className="mt-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
-                onClick={() => setEducation([...education, { degree: '', institution: '', graduationYear: '' }])}
-              >
-                + Add Education
-              </button>
-            </div>
-          )}
+                  <div key={index} className="mb-4 sm:mb-6">
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Degree"
+                        value={edu.degree}
+                        onChange={(e) => {
+                          const newEducation = [...education];
+                          newEducation[index].degree = e.target.value;
+                          setEducation(newEducation);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Institution"
+                        value={edu.institution}
+                        onChange={(e) => {
+                          const newEducation = [...education];
+                          newEducation[index].institution = e.target.value;
+                          setEducation(newEducation);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Graduation Year"
+                        value={edu.graduationYear}
+                        onChange={(e) => {
+                          const newEducation = [...education];
+                          newEducation[index].graduationYear = e.target.value;
+                          setEducation(newEducation);
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="mt-2 px-3 sm:px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+                  onClick={() => setEducation([...education, { degree: '', institution: '', graduationYear: '' }])}
+                >
+                  + Add Education
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Skills Section */}
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 my-8">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold">Skills</h2>
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 my-6 sm:my-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">Skills</h2>
               <ToggleSwitch
                 isChecked={showSkills}
                 onChange={() => setShowSkills(!showSkills)}
@@ -422,9 +502,8 @@ export default function ResumePage() {
 
             {showSkills && (
               <div>
-                {/* Skills form fields */}
                 <textarea
-                  className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white h-32"
+                  className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base h-24 sm:h-32"
                   placeholder="List your skills (e.g., JavaScript, Project Management, Photoshop)"
                   value={skills}
                   onChange={(e) => setSkills(e.target.value)}
@@ -434,49 +513,52 @@ export default function ResumePage() {
           </div>
 
           {/* Languages Section */}
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 my-8">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold">Languages</h2>
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 my-6 sm:my-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">Languages</h2>
               <ToggleSwitch
                 isChecked={showLanguages}
                 onChange={() => setShowLanguages(!showLanguages)}
               />
-            </div>            {showLanguages && (
+            </div>
+            
+            {showLanguages && (
               <div>
-                {/* Language form fields */}
                 {languages.map((lang, index) => (
-                  <div key={index} className="mb-4">
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md mb-2 text-white"
-                      placeholder="Language"
-                      value={lang.language}
-                      onChange={(e) => {
-                        const newLanguages = [...languages];
-                        newLanguages[index].language = e.target.value;
-                        setLanguages(newLanguages);
-                      }}
-                    />
-                    <select 
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white"
-                      value={lang.proficiency}
-                      onChange={(e) => {
-                        const newLanguages = [...languages];
-                        newLanguages[index].proficiency = e.target.value;
-                        setLanguages(newLanguages);
-                      }}
-                    >
-                      <option value="">-- Proficiency --</option>
-                      <option value="native">Native</option>
-                      <option value="fluent">Fluent</option>
-                      <option value="intermediate">Intermediate</option>
-                      <option value="basic">Basic</option>
-                    </select>
+                  <div key={index} className="mb-4 sm:mb-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        placeholder="Language"
+                        value={lang.language}
+                        onChange={(e) => {
+                          const newLanguages = [...languages];
+                          newLanguages[index].language = e.target.value;
+                          setLanguages(newLanguages);
+                        }}
+                      />
+                      <select 
+                        className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base"
+                        value={lang.proficiency}
+                        onChange={(e) => {
+                          const newLanguages = [...languages];
+                          newLanguages[index].proficiency = e.target.value;
+                          setLanguages(newLanguages);
+                        }}
+                      >
+                        <option value="">-- Proficiency --</option>
+                        <option value="native">Native</option>
+                        <option value="fluent">Fluent</option>
+                        <option value="intermediate">Intermediate</option>
+                        <option value="basic">Basic</option>
+                      </select>
+                    </div>
                   </div>
                 ))}
                 <button
                   type="button"
-                  className="mt-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+                  className="mt-2 px-3 sm:px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded hover:bg-blue-700 transition"
                   onClick={() => setLanguages([...languages, { language: '', proficiency: '' }])}
                 >
                   + Add Language
@@ -486,9 +568,9 @@ export default function ResumePage() {
           </div>
 
           {/* Hobbies Section */}
-          <div className="bg-gray-900 shadow-lg rounded-lg p-6 my-8">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold">Hobbies</h2>
+          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 my-6 sm:my-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">Hobbies</h2>
               <ToggleSwitch
                 isChecked={showHobbies}
                 onChange={() => setShowHobbies(!showHobbies)}
@@ -497,9 +579,8 @@ export default function ResumePage() {
 
             {showHobbies && (
               <div>
-                {/* Hobbies form fields */}
                 <textarea
-                  className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white h-24"
+                  className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-md text-white text-sm sm:text-base h-20 sm:h-24"
                   placeholder="List your hobbies and interests"
                   value={hobbies}
                   onChange={(e) => setHobbies(e.target.value)}
@@ -508,15 +589,20 @@ export default function ResumePage() {
             )}
           </div>
         </main>
-        <div className="flex justify-center space-around p-4">
-            <button className="mr-4 px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-500 transition"
-            onClick={() => router.back()}>
-                ← Home
-            </button>
-            <button className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
-            onClick={() => handleSubmit()}>
-                Preview
-            </button>
+        
+        <div className="flex flex-col sm:flex-row justify-center items-center gap-3 sm:gap-4 p-4">
+          <button 
+            className="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-gray-600 text-white rounded hover:bg-gray-500 transition"
+            onClick={() => router.back()}
+          >
+            ← Home
+          </button>
+          <button 
+            className="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+            onClick={() => handleSubmit()}
+          >
+            Preview
+          </button>
         </div>
 
         <Footer />
