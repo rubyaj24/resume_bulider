@@ -13,7 +13,7 @@ const WelcomeLogo = () => {
               <span className="text-sm italic text-gray-600 mt-2">
                 Create your professional resume in minutes
               </span>
-              <span className="text-sm mt-2">v1.0.0</span>
+              <span className="text-sm mt-2">v1.2.0</span>
             </div>
           </div>
     </div>

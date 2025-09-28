@@ -2,6 +2,7 @@ import { Red_Hat_Display } from "next/font/google";
 import Head from "next/head";
 import { Router, useRouter } from "next/router";
 import WelcomeLogo from "@/components/WelcomeLogo";
+import { HiHeart } from "react-icons/hi2";
 
 const redHatDisplay = Red_Hat_Display({
   variable: "--font-red-hat-display",
@@ -38,7 +39,7 @@ export default function Home() {
         </main>
         <footer className="w-full text-center mt-auto py-4">
           <p className="text-sm text-gray-600">
-            Made with ❤️ by{" "}
+            Made with <HiHeart className="inline text-red-500" /> by{" "}
             <a
               href="https://github.com/rurbyaj24"
               target="_blank"

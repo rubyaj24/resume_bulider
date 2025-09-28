@@ -7,6 +7,11 @@ import { saveResumeData, loadResumeData } from "../utils/storage";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { BsStars } from "react-icons/bs";
+import { IoEyeSharp } from "react-icons/io5";
+import { FaRegEdit } from "react-icons/fa";
+import { HiArrowLeft } from "react-icons/hi2";
+import LivePreview from "@/components/LivePreview";
+import TemplateSelector from "@/components/TemplateSelector";
 
 const redHatDisplay = Red_Hat_Display({
   variable: "--font-red-hat-display",
@@ -25,6 +30,10 @@ export default function ResumePage() {
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  
+  // New state for live preview
+  const [selectedTemplate, setSelectedTemplate] = useState('ats');
+  const [showPreview, setShowPreview] = useState(false);
 
   // State for form inputs
   const [fullName, setFullName] = useState("");
@@ -110,6 +119,7 @@ export default function ResumePage() {
     return re.test(email);
   };
 
+  //This function generates a summary for the resume. Integrated with Gemini model using n8n webhook.
   const handleSummaryGeneration = async () => {
     setIsGenerating(true);
     const data = {
@@ -196,12 +206,40 @@ export default function ResumePage() {
         query.hobbies = hobbies;
       }
 
+      // Add selected template to query
+      query.template = selectedTemplate;
+
       router.push({
         pathname: '/preview',
         query: query,
       });
     }
     
+  };
+
+  // Helper function to check if an object has any meaningful content
+  const hasContent = (obj, requiredFields) => {
+    return requiredFields.some(field => obj[field] && obj[field].trim() !== '');
+  };
+
+  // Prepare resume data for preview - filter out empty entries
+  const resumeData = {
+    fullName,
+    email,
+    phone,
+    location,
+    summary,
+    experience: showExperience ? experience.filter(exp => 
+      hasContent(exp, ['jobTitle', 'companyName', 'location', 'duration', 'responsibilities'])
+    ) : [],
+    education: showEducation ? education.filter(edu => 
+      hasContent(edu, ['degree', 'institution', 'graduationYear'])
+    ) : [],
+    skills: showSkills ? skills : '',
+    languages: showLanguages ? languages.filter(lang => 
+      hasContent(lang, ['language', 'proficiency'])
+    ) : [],
+    hobbies: showHobbies ? hobbies : '',
   };
 
   return (
@@ -213,7 +251,37 @@ export default function ResumePage() {
         <Header />
 
         <main className="container mx-auto py-4 px-4 sm:py-8 sm:px-6 lg:px-8">
-          <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 mb-6 sm:mb-8">
+          {/* Header with preview toggle */}
+          <div className="flex flex-col sm:flex-row justify-between items-center mb-6">
+            <h1 className="text-2xl font-bold mb-4 sm:mb-0">Resume Builder</h1>
+            <div className="flex gap-3">
+              <button
+                className={`px-4 py-2 rounded text-sm font-medium transition ${
+                  !showPreview 
+                    ? 'bg-blue-600 text-white' 
+                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                }`}
+                onClick={() => setShowPreview(false)}
+              >
+                <FaRegEdit className="inline-block mr-1" /> Edit
+              </button>
+              <button
+                className={`px-4 py-2 rounded text-sm font-medium transition ${
+                  showPreview 
+                    ? 'bg-blue-600 text-white' 
+                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                }`}
+                onClick={() => setShowPreview(true)}
+              >
+                <IoEyeSharp className="inline-block mr-1" /> Preview
+              </button>
+            </div>
+          </div>
+          
+          <div className="flex flex-col xl:flex-row gap-6">
+            {/* Form Section */}
+            <div className={`${showPreview ? 'hidden xl:block xl:w-1/2' : 'w-full xl:w-1/2'}`}>
+              <div className="bg-gray-900 shadow-lg rounded-lg p-4 sm:p-6 mb-6 sm:mb-8">
             <h2 className="text-xl sm:text-2xl font-bold mb-4">Personal Information</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
@@ -587,6 +655,27 @@ export default function ResumePage() {
                 ></textarea>
               </div>
             )}
+            </div>
+            </div>
+
+            {/* Preview Section */}
+            <div className={`${!showPreview ? 'hidden xl:block xl:w-1/2' : 'w-full xl:w-1/2'}`}>
+              <div className="sticky top-4">
+                {/* Template Selector */}
+                <TemplateSelector 
+                  selectedTemplate={selectedTemplate}
+                  onTemplateChange={setSelectedTemplate}
+                />
+                
+                {/* Live Preview */}
+                <div className="mt-4 h-screen overflow-hidden">
+                  <LivePreview 
+                    resumeData={resumeData}
+                    selectedTemplate={selectedTemplate}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </main>
         
@@ -595,13 +684,13 @@ export default function ResumePage() {
             className="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-gray-600 text-white rounded hover:bg-gray-500 transition"
             onClick={() => router.back()}
           >
-            ← Home
+            <HiArrowLeft className="inline-block mr-1" /> Home
           </button>
           <button 
             className="w-full sm:w-auto px-4 py-2 text-sm sm:text-base bg-blue-600 text-white rounded hover:bg-blue-700 transition"
             onClick={() => handleSubmit()}
           >
-            Preview
+            Export Resume
           </button>
         </div>
 

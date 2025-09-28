@@ -1,12 +1,20 @@
 import { useRouter } from 'next/router';
-import { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
+import Image from 'next/image';
 import { Red_Hat_Display } from 'next/font/google';
 import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import confetti from 'canvas-confetti';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import ATSTemplate from '@/components/templates/ATSTemplate';
+import ModernTemplate from '@/components/templates/ModernTemplate';
+import ClassicTemplate from '@/components/templates/ClassicTemplate';
+import CreativeTemplate from '@/components/templates/CreativeTemplate';
+import TemplateSelector from '@/components/TemplateSelector';
+import PDFPreview from '@/components/PDFPreview';
+import { HiArrowLeft, HiDocument } from 'react-icons/hi2';
 
 const redHatDisplay = Red_Hat_Display({ subsets: ['latin'] });
 
@@ -25,6 +33,7 @@ export default function PreviewPage() {
     skills,
     languages,
     hobbies,
+    template,
   } = router.query;
 
   // Deserialize complex objects
@@ -35,61 +44,187 @@ export default function PreviewPage() {
   const [buttonText, setButtonText] = useState('Download as PDF');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState(template || 'ats');
+  const [previewMode, setPreviewMode] = useState('template'); // 'template', 'pdf', or 'image'
+  const [generatedImageUrl, setGeneratedImageUrl] = useState(null);
+  const [showImagePreview, setShowImagePreview] = useState(false);
 
-  const handleDownloadPDF = async () => {
+  // Update selectedTemplate when query parameter changes
+  useEffect(() => {
+    if (template) {
+      setSelectedTemplate(template);
+    }
+  }, [template]);
+
+  // Prepare resume data object
+  const resumeData = {
+    fullName,
+    email,
+    phone,
+    location: { city, state, country },
+    summary,
+    experience: parsedExperience,
+    education: parsedEducation,
+    skills,
+    languages: parsedLanguages,
+    hobbies,
+  };
+
+  const templates = {
+    ats: ATSTemplate,
+    modern: ModernTemplate,
+    classic: ClassicTemplate,
+    creative: CreativeTemplate,
+  };
+
+  const generateImagePreview = async () => {
     setIsGenerating(true);
-    setButtonText('Generating PDF... ');
+    setButtonText('Generating Image Preview...');
 
     try {
-      // Get the resume container
-      const resumeElement = document.getElementById('resume-content');
+      // Switch to template mode for capture
+      const originalMode = previewMode;
+      setPreviewMode('template');
       
+      // Wait for template to render
+      await new Promise(resolve => setTimeout(resolve, 300));
+
+      // Get the resume content element
+      const resumeElement = document.getElementById('resume-content');
       if (!resumeElement) {
         throw new Error('Resume content not found');
       }
 
-      // Configure html2canvas options for better quality
+      // Generate high-quality image
       const canvas = await html2canvas(resumeElement, {
-        scale: 2, // Higher resolution
+        scale: 3, // Higher resolution for preview
         useCORS: true,
         allowTaint: true,
         backgroundColor: '#ffffff',
-        width: resumeElement.scrollWidth,
-        height: resumeElement.scrollHeight,
+        width: 794,
+        height: 1123,
+        scrollX: 0,
+        scrollY: 0,
+        logging: false,
       });
 
-      // Create PDF
+      // Convert to image URL
+      const imageUrl = canvas.toDataURL('image/png', 1.0);
+      setGeneratedImageUrl(imageUrl);
+      setShowImagePreview(true);
+      setPreviewMode('image');
+      
+      setButtonText('Generate PDF from Image');
+    } catch (error) {
+      console.error('Image generation failed:', error);
+      setButtonText('Image Generation Failed');
+      setTimeout(() => {
+        setButtonText('Generate Image Preview');
+      }, 3000);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDownloadPDF = async () => {
+    setIsGenerating(true);
+    setButtonText('Converting to PDF...');
+
+    try {
+      let imgData;
+      
+      // Use existing image if available, otherwise generate new one
+      if (generatedImageUrl && previewMode === 'image') {
+        imgData = generatedImageUrl;
+        setButtonText('Creating PDF from Image...');
+      } else {
+        setButtonText('Generating Image for PDF...');
+        
+        // Switch to template mode for capture
+        const originalMode = previewMode;
+        setPreviewMode('template');
+        
+        // Wait for template to render
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // Get the resume content element
+        const resumeElement = document.getElementById('resume-content');
+        if (!resumeElement) {
+          throw new Error('Resume content not found');
+        }
+
+        // Generate high-quality image for PDF
+        const canvas = await html2canvas(resumeElement, {
+          scale: 2, // High resolution for PDF
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: '#ffffff',
+          width: 794, // A4 width in pixels at 96dpi
+          height: 1123, // A4 height in pixels at 96dpi
+          scrollX: 0,
+          scrollY: 0,
+          logging: false,
+          onclone: (clonedDoc) => {
+            // Ensure fonts are loaded in cloned document
+            clonedDoc.fonts?.ready?.then?.(() => {
+              console.log('Fonts loaded in cloned document');
+            });
+          }
+        });
+
+        imgData = canvas.toDataURL('image/jpeg', 0.95);
+        setPreviewMode(originalMode);
+      }
+
+      setButtonText('Processing PDF...');
+
+      // Create PDF with A4 dimensions
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
 
-      // Calculate dimensions to fit A4 - Nokki vecho
-      const imgWidth = 210; // A4 width in mm
-      const pageHeight = 295; // A4 height in mm
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      let heightLeft = imgHeight;
-
-      let position = 0;
-
-      // Add the resume content
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      // Add new pages if content exceeds one page
-      while (heightLeft >= 0) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
-        heightLeft -= pageHeight;
+      // Calculate dimensions to fit A4
+      const pageWidth = 210; // A4 width in mm
+      const pageHeight = 297; // A4 height in mm
+      const imgWidth = pageWidth;
+      
+      // Create image element to get dimensions if needed
+      const img = new Image();
+      img.src = imgData;
+      await new Promise((resolve) => {
+        img.onload = resolve;
+      });
+      
+      const imgHeight = (img.height * pageWidth) / img.width;
+      
+      // If content is taller than one page, we need to handle multiple pages
+      if (imgHeight > pageHeight) {
+        let position = 0;
+        
+        // Add first page
+        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+        
+        // Calculate if we need additional pages
+        let remainingHeight = imgHeight - pageHeight;
+        
+        while (remainingHeight > 0) {
+          pdf.addPage();
+          position = -pageHeight * (Math.floor((imgHeight - remainingHeight) / pageHeight));
+          pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+          remainingHeight -= pageHeight;
+        }
+      } else {
+        // Single page - add with proper positioning
+        pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
       }
 
-      // Add certificate page
-      // addCertificatePage(pdf, fullName || 'Candidate');
+      // Restore original preview mode
+      setPreviewMode(originalMode);
 
       // Save the PDF
-      const fileName = `${fullName || 'Resume'}_Resume.pdf`;
+      const fileName = `${resumeData.fullName || 'Resume'}_${selectedTemplate.toUpperCase()}_Resume.pdf`;
       pdf.save(fileName);
 
       setButtonText('Download Complete!');
@@ -102,10 +237,8 @@ export default function PreviewPage() {
       }, 3000);
 
     } catch (error) {
-      console.error('Error generating PDF:', error);
-      setButtonText('Error generating PDF ❌');
-      setIsSuccess(false);
-      
+      console.error('PDF generation failed:', error);
+      setButtonText('Download Failed - Try Again');
       setTimeout(() => {
         setButtonText('Download as PDF');
       }, 3000);
@@ -113,107 +246,6 @@ export default function PreviewPage() {
       setIsGenerating(false);
     }
   };
-
-
-  // Documented from documentation, but not used in this version
-  // const addCertificatePage = (pdf, candidateName) => {
-  //   pdf.addPage();
-    
-  //   // Certificate background
-  //   pdf.setFillColor(248, 249, 250); // Light gray background
-  //   pdf.rect(0, 0, 210, 297, 'F');
-    
-  //   // Certificate border
-  //   pdf.setDrawColor(59, 130, 246); // Blue border
-  //   pdf.setLineWidth(2);
-  //   pdf.rect(10, 10, 190, 277);
-    
-  //   // Inner border
-  //   pdf.setLineWidth(0.5);
-  //   pdf.rect(15, 15, 180, 267);
-    
-  //   // Certificate title
-  //   pdf.setFontSize(28);
-  //   pdf.setTextColor(59, 130, 246);
-  //   pdf.setFont('helvetica', 'bold');
-  //   pdf.text('CERTIFICATE OF COMPLETION', 105, 50, { align: 'center' });
-    
-  //   // Subtitle
-  //   pdf.setFontSize(16);
-  //   pdf.setTextColor(100, 100, 100);
-  //   pdf.setFont('helvetica', 'normal');
-  //   pdf.text('Resume Building Program', 105, 70, { align: 'center' });
-    
-  //   // Main text
-  //   pdf.setFontSize(14);
-  //   pdf.setTextColor(50, 50, 50);
-  //   pdf.text('This certifies that', 105, 100, { align: 'center' });
-    
-  //   // Candidate name
-  //   pdf.setFontSize(24);
-  //   pdf.setTextColor(59, 130, 246);
-  //   pdf.setFont('helvetica', 'bold');
-  //   pdf.text(candidateName, 105, 120, { align: 'center' });
-    
-  //   // Achievement text
-  //   pdf.setFontSize(14);
-  //   pdf.setTextColor(50, 50, 50);
-  //   pdf.setFont('helvetica', 'normal');
-  //   pdf.text('has successfully completed the resume building process', 105, 140, { align: 'center' });
-  //   pdf.text('and demonstrated proficiency in professional resume creation', 105, 155, { align: 'center' });
-    
-  //   // Date
-  //   const currentDate = new Date().toLocaleDateString('en-US', {
-  //     year: 'numeric',
-  //     month: 'long',
-  //     day: 'numeric'
-  //   });
-  //   pdf.setFontSize(12);
-  //   pdf.text(`Date: ${currentDate}`, 105, 180, { align: 'center' });
-    
-  //   // Signature line
-  //   pdf.setLineWidth(0.5);
-  //   pdf.setDrawColor(100, 100, 100);
-  //   pdf.line(60, 220, 150, 220);
-    
-  //   // Signature label
-  //   pdf.setFontSize(10);
-  //   pdf.setTextColor(100, 100, 100);
-  //   pdf.text('Resume Builder Platform', 105, 230, { align: 'center' });
-    
-  //   // Decorative elements
-  //   drawStar(pdf, 30, 40);
-  //   drawStar(pdf, 180, 40);
-  //   drawStar(pdf, 30, 250);
-  //   drawStar(pdf, 180, 250);
-  // };
-
-  // const drawStar = (pdf, x, y) => {
-  //   pdf.setFillColor(255, 215, 0); // Gold color
-  //   pdf.setDrawColor(255, 215, 0);
-    
-  //   const size = 3;
-  //   const points = [];
-    
-  //   for (let i = 0; i < 10; i++) {
-  //     const angle = (i * Math.PI) / 5;
-  //     const radius = i % 2 === 0 ? size : size / 2;
-  //     points.push([
-  //       x + radius * Math.cos(angle),
-  //       y + radius * Math.sin(angle)
-  //     ]);
-  //   }
-    
-  //   // Draw the star using lines instead of polygon
-  //   const startPoint = points[0];
-  //   pdf.circle(x, y, size, 'F');
-    
-  //   // Alternative approach: draw a circle as a simple decoration
-  //   pdf.setFillColor(255, 215, 0);
-  //   pdf.circle(x, y, 1.5, 'F');
-  //   pdf.setDrawColor(255, 165, 0);
-  //   pdf.circle(x, y, 3, 'S');
-  // };
 
   const handleGoBack = () => {
     router.back();
@@ -223,8 +255,7 @@ export default function PreviewPage() {
     confetti({
       particleCount: 100,
       spread: 70,
-      origin: { y: 0.8 },
-      colors: ['#ff0', '#f00', '#0f0', '#00f'],
+      origin: { y: 0.6 }
     });
   };
 
@@ -239,106 +270,73 @@ export default function PreviewPage() {
 
         {/* Main Content */}
         <main className="container mx-auto px-6 py-8">
-          <div className="max-w-4xl mx-auto">
-            {/* Resume Container */}
-            <div id="resume-content" className="bg-white text-gray-900 shadow-2xl rounded-lg overflow-hidden">
-              {/* Header Section */}
-              <div className="bg-gray-700 text-white p-8">
-                <h1 className="text-5xl font-bold mb-4">{fullName ? fullName : 'Your Name'}</h1>
-                <div className="flex flex-col gap-2 text-sm">
-                  <span>Email: {email}</span>
-                  <span>Phone: {phone}</span>
-                  <span>Location: {city && state && country ? `${city}, ${state}, ${country}` : 'Location'}</span>
-                </div>
+          <div className="max-w-6xl mx-auto">
+            {/* Preview Mode Toggle */}
+            <div className="mb-6 flex justify-between items-center">
+              <div className="flex gap-3">
+                <button
+                  className={`px-4 py-2 rounded text-sm font-medium transition ${
+                    previewMode === 'template'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  }`}
+                  onClick={() => setPreviewMode('template')}
+                >
+                  Template View
+                </button>
+                <button
+                  className={`px-4 py-2 rounded text-sm font-medium transition ${
+                    previewMode === 'image'
+                      ? 'bg-green-600 text-white'
+                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  }`}
+                  onClick={() => setPreviewMode('image')}
+                  disabled={!generatedImageUrl}
+                >
+                  🖼️ Image Preview
+                </button>
+                <button
+                  className={`px-4 py-2 rounded text-sm font-medium transition ${
+                    previewMode === 'pdf'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  }`}
+                  onClick={() => setPreviewMode('pdf')}
+                >
+                  <HiDocument className="inline mr-1" />
+                  PDF Preview
+                </button>
               </div>
+            </div>
 
-              {/* Summary Section */}
-              {summary && (
-                <div className="p-6 border-b border-gray-200">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-3">Professional Summary</h2>
-                  <p className="text-gray-700 leading-relaxed">{summary}</p>
-                </div>
-              )}
+            {/* Template Selector - only show in template mode */}
+            {previewMode === 'template' && (
+              <div className="mb-6">
+                <TemplateSelector 
+                  selectedTemplate={selectedTemplate}
+                  onTemplateChange={setSelectedTemplate}
+                />
+              </div>
+            )}
 
-              {/* Experience Section */}
-              {experience && parsedExperience.length > 0 && (
-                <div className="p-6 border-b border-gray-200">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-4">Experience</h2>
-                  <div className="space-y-4">
-                    {parsedExperience.map((exp, index) => (
-                      <div key={index} className="border-l-4 border-blue-500 pl-4">
-                        <h3 className="text-xl font-semibold text-gray-800">{exp.jobTitle}</h3>
-                        <p className="text-lg text-blue-600 font-medium">{exp.companyName}</p>
-                        <div className="flex justify-between text-sm text-gray-600 mb-2">
-                          <span>{exp.location}</span>
-                          <span>{exp.duration}</span>
-                        </div>
-                        {exp.responsibilities && (
-                          <p className="text-gray-700 leading-relaxed">{exp.responsibilities}</p>
-                        )}
-                      </div>
-                    ))}
+            {/* Resume Container - A4 Preview */}
+            <div className="bg-gray-100 p-6 rounded-lg flex justify-center">
+              <div className="transform scale-75 origin-top shadow-2xl">
+                {previewMode === 'image' && generatedImageUrl ? (
+                  <div className="bg-white shadow-2xl" style={{width: '794px', minHeight: '1123px'}}>
+                    <Image 
+                      src={generatedImageUrl} 
+                      alt="Generated Resume Image" 
+                      className="w-full h-auto"
+                      style={{maxWidth: '794px'}}
+                    />
                   </div>
-                </div>
-              )}
-
-              {/* Education Section */}
-              {education && parsedEducation.length > 0 && (
-                <div className="p-6 border-b border-gray-200">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-4">Education</h2>
-                  <div className="space-y-3">
-                    {parsedEducation.map((edu, index) => (
-                      <div key={index} className="border-l-4 border-green-500 pl-4">
-                        <h3 className="text-xl font-semibold text-gray-800">{edu.degree}</h3>
-                        <p className="text-lg text-green-600 font-medium">{edu.institution}</p>
-                        <p className="text-sm text-gray-600">{edu.graduationYear}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Skills Section */}
-              {skills && (
-                <div className="p-6 border-b border-gray-200">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-3">Skills</h2>
-                  <div className="flex flex-wrap gap-2">
-                    {skills.split(',').map((skill, index) => (
-                      <span
-                        key={index}
-                        className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium"
-                      >
-                        {skill.trim()}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Languages Section */}
-              {languages && parsedLanguages.length > 0 && (
-                <div className="p-6 border-b border-gray-200">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-4">Languages</h2>
-                  <div className="grid grid-cols-2 gap-3">
-                    {parsedLanguages.map((lang, index) => (
-                      <div key={index} className="flex justify-between items-center">
-                        <span className="font-medium text-gray-800">{lang.language}</span>
-                        <span className="text-sm text-gray-600 bg-gray-100 px-2 py-1 rounded">
-                          {lang.proficiency}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Hobbies Section */}
-              {hobbies && (
-                <div className="p-6">
-                  <h2 className="text-2xl font-bold text-gray-800 mb-3">Hobbies & Interests</h2>
-                  <p className="text-gray-700 leading-relaxed">{hobbies}</p>
-                </div>
-              )}
+                ) : previewMode === 'pdf' ? (
+                  <PDFPreview resumeData={resumeData} />
+                ) : (
+                  React.createElement(templates[selectedTemplate], { resumeData })
+                )}
+              </div>
             </div>
 
             {/* Action Buttons */}
@@ -348,19 +346,49 @@ export default function PreviewPage() {
                 className="px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-500 transition-colors"
                 disabled={isGenerating}
               >
-                ← Edit Resume
+                <HiArrowLeft className="inline-block mr-1" /> Edit Resume
               </button>
-              <button
-                onClick={handleDownloadPDF}
-                className={`px-6 py-3 rounded-lg transition-colors ${
-                  isGenerating 
-                    ? 'bg-gray-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700'
-                } text-white ${isSuccess ? 'bg-green-600 hover:bg-green-700' : 'bg-blue-600 hover:bg-blue-700'}`}
-                disabled={isGenerating}
-              >
-                {buttonText}
-              </button>
+              
+              {/* Two-step process: Generate Image then PDF */}
+              {!generatedImageUrl ? (
+                <button
+                  onClick={generateImagePreview}
+                  className={`px-6 py-3 rounded-lg transition-colors ${
+                    isGenerating 
+                      ? 'bg-gray-400 cursor-not-allowed' 
+                      : 'bg-green-600 hover:bg-green-700'
+                  } text-white`}
+                  disabled={isGenerating}
+                >
+                  🖼️ Generate Image Preview
+                </button>
+              ) : (
+                <div className="flex space-x-2">
+                  <button
+                    onClick={() => {
+                      setGeneratedImageUrl(null);
+                      setShowImagePreview(false);
+                      setPreviewMode('template');
+                      setButtonText('Generate Image Preview');
+                    }}
+                    className="px-4 py-3 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+                    disabled={isGenerating}
+                  >
+                    🔄 Regenerate
+                  </button>
+                  <button
+                    onClick={handleDownloadPDF}
+                    className={`px-6 py-3 rounded-lg transition-colors ${
+                      isGenerating 
+                        ? 'bg-gray-400 cursor-not-allowed' 
+                        : isSuccess ? 'bg-green-600 hover:bg-green-700' : 'bg-blue-600 hover:bg-blue-700'
+                    } text-white`}
+                    disabled={isGenerating}
+                  >
+                    {buttonText}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </main>

@@ -2,6 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
+/* A4 PDF Print Styles */
+@media print {
+  .a4-container {
+    width: 794px !important;
+    min-height: 1123px !important;
+    page-break-after: auto;
+    page-break-inside: avoid;
+  }
+  
+  .page-break-before {
+    page-break-before: always;
+  }
+  
+  .page-break-after {
+    page-break-after: always;
+  }
+  
+  .avoid-page-break {
+    page-break-inside: avoid;
+  }
+}
+
+/* A4 dimensions for PDF generation */
+.a4-format {
+  width: 794px; /* A4 width at 96 DPI */
+  min-height: 1123px; /* A4 height at 96 DPI */
+}
+
+/* Optimize text rendering for PDF */
+.pdf-optimized {
+  font-smooth: never;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Ensure proper spacing for multi-page content */
+.resume-section {
+  margin-bottom: 1.5rem;
+}
+
+.resume-section:last-child {
+  margin-bottom: 0;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
